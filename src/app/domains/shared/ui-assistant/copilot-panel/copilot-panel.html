@@ -1,0 +1,126 @@
+@let info = chat();
+@if (collapsed()) {
+  <div class="rail">
+    <button
+      type="button"
+      class="rail-open"
+      aria-label="Open Copilot"
+      title="Open Copilot"
+      (click)="toggle()">
+      <app-icon name="copilot" [size]="17" />
+    </button>
+    @if (status() === 'waiting') {
+      <span class="attention" title="Copilot is waiting for you"></span>
+    }
+  </div>
+} @else if (info) {
+  <header class="head">
+    <span class="logo"><app-icon name="copilot" /></span>
+    <div class="title">
+      <span class="name">Copilot</span>
+      <span class="status">
+        <span
+          class="status-dot status-{{ status() }}"
+          [class.pulse]="status() !== 'ready'"></span>
+        {{ statusText() }}
+      </span>
+    </div>
+    <div class="head-actions">
+      <button
+        type="button"
+        class="btn btn-icon"
+        aria-label="Start a new conversation"
+        title="New conversation"
+        (click)="newConversation()">
+        <app-icon name="newChat" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-icon"
+        aria-label="Collapse Copilot panel"
+        title="Collapse"
+        (click)="toggle()">
+        <app-icon name="panel" />
+      </button>
+    </div>
+  </header>
+
+  <div class="sees" aria-label="What Copilot sees">
+    <span>Sees</span>
+    @for (contextChip of info.contextChips(); track contextChip.label) {
+      <span class="context" [class.highlighted]="contextChip.highlighted">{{
+        contextChip.label
+      }}</span>
+    }
+  </div>
+
+  <div class="thread" #thread aria-live="polite">
+    <div class="greeting">
+      <app-copilot-label />
+      <p>{{ info.greeting() }}</p>
+    </div>
+
+    @if (showSuggestions()) {
+      <div class="suggestions">
+        @for (suggestion of info.suggestions(); track suggestion.prompt) {
+          <button type="button" class="suggestion" (click)="ask(suggestion)">
+            {{ suggestion.label }}
+          </button>
+        }
+      </div>
+    }
+
+    <app-chat-messages
+      [messages]="messages()"
+      [agentId]="info.agentId"
+      [pending]="isRunning()"
+      [pendingInterrupts]="interrupts()"
+      [hiddenToolNames]="info.hiddenToolNames"
+      (resumeInterrupt)="onResumeInterrupt($event)" />
+  </div>
+
+  <form class="composer" autocomplete="off" (ngSubmit)="submit()">
+    <div class="composer-box">
+      <label for="copilot-composer" class="sr-only">Message Copilot</label>
+      <textarea
+        id="copilot-composer"
+        #composer
+        rows="2"
+        name="draft"
+        [placeholder]="placeholder()"
+        [(ngModel)]="draft"
+        (keydown)="onComposerKeydown($event)"></textarea>
+      <div class="composer-row">
+        @let tag = info.composerTag();
+        @if (tag) {
+          <span class="composer-tag mono">{{ tag }}</span>
+        }
+        <span class="composer-note">Sees this page</span>
+        @if (isRunning()) {
+          <button
+            type="button"
+            class="btn btn-sm stop"
+            aria-label="Stop Copilot"
+            (click)="stopRun()">
+            <app-icon name="stop" [size]="12" />
+            Stop
+          </button>
+        } @else {
+          <button
+            type="submit"
+            class="btn btn-primary send"
+            aria-label="Send message"
+            [disabled]="!draft().trim()">
+            <app-icon name="arrowUp" [strokeWidth]="2" />
+          </button>
+        }
+      </div>
+    </div>
+    <p class="footnote">
+      Anything that costs money or contacts a customer asks for your approval
+      first.
+    </p>
+  </form>
+} @else {
+  <p class="unavailable">Copilot is not available.</p>
+}

@@ -1,0 +1,48 @@
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><app-icon name="cube" [strokeWidth]="2" /></span>
+      <span class="brand-name">Cargo</span>
+      <span class="brand-sep">/</span>
+      <span class="brand-page">Exception desk</span>
+    </div>
+
+    <div class="search">
+      <label for="order-search" class="sr-only">Search orders</label>
+      <app-icon
+        class="search-icon"
+        name="search"
+        [size]="15"
+        [strokeWidth]="2" />
+      <input
+        #search
+        id="order-search"
+        type="search"
+        placeholder="Search orders, customers, carriers"
+        [value]="orders.query()"
+        (input)="onSearch($event)" />
+      <kbd>Ctrl K</kbd>
+    </div>
+
+    <div class="top-actions">
+      <span class="clock">Demo day · Mon, Nov 16</span>
+      <button
+        type="button"
+        class="btn btn-icon theme"
+        aria-label="Switch color theme"
+        (click)="theme.toggle()">
+        <app-icon [name]="theme.theme() === 'dark' ? 'sun' : 'moon'" />
+      </button>
+      <span class="avatar" title="Signed in as J. D.">JD</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <main class="main">
+      <app-exception-desk
+        [copilotBusy]="copilot.isRunning()"
+        (investigate)="copilot.investigate($event)" />
+    </main>
+    <app-copilot-panel class="panel" [class.panel-collapsed]="collapsed()" />
+  </div>
+</div>

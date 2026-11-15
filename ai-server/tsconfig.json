@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "paths": {
+      "@internal/ag-ui-server": ["../libs/ag-ui-server/index.ts"],
+      "@internal/ag-ui-server/*": ["../libs/ag-ui-server/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "../libs/ag-ui-server/**/*.ts"]
+}

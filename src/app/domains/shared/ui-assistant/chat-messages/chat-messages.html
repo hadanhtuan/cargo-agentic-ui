@@ -1,0 +1,66 @@
+@for (view of views(); track view.id) {
+  @if (view.role === 'user') {
+    @if (view.text) {
+      <div class="user-row fade-in">
+        <div class="user-bubble">{{ view.text }}</div>
+      </div>
+    }
+  } @else {
+    @if (view.text) {
+      <div class="assistant-text fade-in">
+        <app-copilot-label />
+        <markdown class="md" [data]="view.text" />
+      </div>
+    }
+    @for (call of view.toolCalls; track call.id) {
+      <div class="tool-call fade-in">
+        <copilot-render-tool-calls
+          [message]="call.message"
+          [messages]="messages()"
+          [agentId]="agentId()"
+          [isLoading]="pending()" />
+      </div>
+    }
+  }
+}
+
+@for (interrupt of interrupts(); track interrupt.id) {
+  <section class="approval fade-in" aria-label="Approval needed">
+    <div class="approval-head">
+      <app-icon name="pause" [size]="15" [strokeWidth]="2" />
+      <span>Approval needed</span>
+      <span class="approval-tool mono">{{ interrupt.toolName }} · paused</span>
+    </div>
+    <div class="approval-body">
+      <span class="approval-title">{{ interrupt.title }}</span>
+      @if (interrupt.items.length > 0) {
+        <dl class="approval-items">
+          @for (item of interrupt.items; track item.label) {
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          }
+        </dl>
+      }
+      <div class="approval-actions">
+        @for (option of interrupt.options; track option.id) {
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="option.variant === 'primary'"
+            (click)="resolve(interrupt.id, option)">
+            {{ option.label }}
+          </button>
+        }
+      </div>
+      <span class="approval-hint">{{ interrupt.message }}</span>
+    </div>
+  </section>
+}
+
+@if (showTyping()) {
+  <div class="typing" role="status" aria-label="Copilot is working">
+    <span></span>
+    <span></span>
+    <span></span>
+  </div>
+}
