@@ -1,3 +1,4 @@
+import type { ApprovalReceipt } from '../policy/approvals.js';
 import {
   ORDER_SEED,
   type OrderRecord,
@@ -13,13 +14,14 @@ export interface AppliedRecovery {
   bookingReference: string;
   summary: string;
   appliedAt: string;
+  approvalId: string;
 }
 
 export interface OrderView {
   id: string;
   customer: string;
   keyAccount: boolean;
-  contact: { name: string; role: string };
+  contact: { name: string; role: string; email: string };
   from: string;
   to: string;
   carrier: string;
@@ -55,6 +57,14 @@ const sentEmails: SentEmail[] = [];
 
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+}
+
+export function isoWeek(isoDate: string): number {
+  const date = new Date(`${isoDate}T12:00:00Z`);
+  const weekday = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - weekday);
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return Math.ceil(((date.getTime() - yearStart) / DAY_MS + 1) / 7);
 }
 
 export function formatDay(isoDate: string): string {
@@ -124,6 +134,7 @@ export function getOrder(orderId: string): OrderView | undefined {
 export function applyRecovery(
   orderId: string,
   kind: RecoveryKind,
+  receipt: ApprovalReceipt,
 ): ApplyRecoveryResult {
   const record = findRecord(orderId);
   if (!record) {
@@ -149,12 +160,20 @@ export function applyRecovery(
       result: `There is no ${kind} option for ${record.id}.`,
     };
   }
+  if (receipt.call.args['orderId'] !== record.id) {
+    return {
+      ok: false,
+      code: 'APPROVAL_MISMATCH',
+      result: `The approval does not cover ${record.id}. Nothing was booked.`,
+    };
+  }
   recoveries.set(record.id, {
     kind,
     title: plan.title,
     bookingReference: plan.bookingReference,
     summary: plan.resultSummary,
     appliedAt: new Date().toISOString(),
+    approvalId: receipt.approvalId,
   });
   return { ok: true, order: toView(record), plan };
 }

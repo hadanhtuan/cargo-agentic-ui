@@ -1,3 +1,4 @@
+import { registerCopilotKit } from '@internal/ag-ui-server';
 import { Mastra } from '@mastra/core/mastra';
 import { registerApiRoute } from '@mastra/core/server';
 import { LibSQLStore } from '@mastra/libsql';
@@ -8,8 +9,9 @@ import {
   SensitiveDataFilter,
 } from '@mastra/observability';
 
-import { exceptionAgent } from './agents/exception-agent.js';
-import { agUiRouteHandler } from './routes/ag-ui-route.js';
+import { CARGO_AGENT_ID, cargoAgent } from './agents/cargo-agent.js';
+import { recordToolEvent } from './policy/audit-log.js';
+import { listAuditHandler } from './routes/audit-route.js';
 import {
   getOrderHandler,
   listOrdersHandler,
@@ -18,7 +20,7 @@ import {
 } from './routes/orders-route.js';
 
 export const mastra = new Mastra({
-  agents: { exceptionAgent },
+  agents: { cargoAgent },
   storage: new LibSQLStore({
     id: 'cargo-storage',
     url: 'file:./cargo.db',
@@ -45,9 +47,10 @@ export const mastra = new Mastra({
       allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
     },
     apiRoutes: [
-      registerApiRoute('/ag-ui/:agentId', {
-        method: 'POST',
-        handler: agUiRouteHandler,
+      registerCopilotKit({
+        path: '/copilotkit',
+        agentId: CARGO_AGENT_ID,
+        onToolEvent: recordToolEvent,
       }),
       registerApiRoute('/orders', {
         method: 'GET',
@@ -64,6 +67,10 @@ export const mastra = new Mastra({
       registerApiRoute('/orders/:orderId/emails', {
         method: 'POST',
         handler: sendEmailHandler,
+      }),
+      registerApiRoute('/audit', {
+        method: 'GET',
+        handler: listAuditHandler,
       }),
     ],
   },

@@ -5,16 +5,14 @@ import { createFrontendTool } from '../../../shared/util-copilotkit/tool-definit
 import { OrderStore } from '../../data/order-store';
 
 const filterOrdersSchema = z.object({
-  orderIds: z
-    .array(z.string())
-    .describe(
-      'Ids of the orders the table should show, e.g. from getAtRiskOrders',
-    ),
-  label: z
-    .string()
-    .describe(
-      'Short label for the filter chip, e.g. "Key accounts · late or at risk"',
-    ),
+  keyAccountsOnly: z
+    .boolean()
+    .optional()
+    .describe('true: show only orders of key accounts'),
+  lateOnly: z
+    .boolean()
+    .optional()
+    .describe('true: show only orders that will miss their promised date'),
 });
 
 export type FilterOrdersArgs = z.infer<typeof filterOrdersSchema>;
@@ -26,14 +24,21 @@ export type ClearOrderFilterArgs = z.infer<typeof clearOrderFilterSchema>;
 export const filterOrdersTool = createFrontendTool({
   name: 'filterOrders',
   description: `
-    Filters the order table on the exception desk so it shows only the given
-    orders. The user sees a chip with your label and can remove it.
+    Filter the order table on the exception desk. The user sees a chip with the
+    filter and can remove it.
   `,
   parameters: filterOrdersSchema,
-  handler: async ({ orderIds, label }) => {
+  handler: async ({ keyAccountsOnly, lateOnly }) => {
     const store = inject(OrderStore);
-    const visibleOrderIds = store.applyFilter({ label, orderIds });
-    return { ok: true, visibleOrderIds };
+    const visibleOrderIds = store.applyFilter({
+      keyAccountsOnly: keyAccountsOnly ?? false,
+      lateOnly: lateOnly ?? false,
+    });
+    return {
+      ok: true,
+      filter: store.filter()?.label ?? 'none',
+      visibleOrderIds,
+    };
   },
 });
 

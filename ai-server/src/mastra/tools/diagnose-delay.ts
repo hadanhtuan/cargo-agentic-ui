@@ -1,4 +1,4 @@
-import { getBridge } from '@internal/ag-ui-server';
+import { type AgUiBridge, getBridge } from '@internal/ag-ui-server';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
@@ -16,13 +16,19 @@ import {
 
 export const RECOVERY_TOOL_BY_KIND: Record<RecoveryKind, string> = {
   split: 'splitShipment',
+  air: 'expediteByAir',
   expedite: 'expediteShipment',
   reschedule: 'rescheduleOrder',
 };
 
+type FindingTile = 'tracking' | 'stock';
+
 interface DiagnosisStep {
   tool: string;
   label: string;
+  tile?: FindingTile;
+  working?: string;
+  found?: (record: OrderRecord) => string;
   run: (record: OrderRecord) => Record<string, unknown> & { summary: string };
 }
 
@@ -32,6 +38,8 @@ const STEPS: DiagnosisStep[] = [
   {
     tool: 'trackShipment',
     label: 'Track the shipment',
+    tile: 'tracking',
+    working: 'Tracking the shipment…',
     run: (record) => ({
       summary: record.trackingSummary,
       reference: record.shipmentReference,
@@ -41,11 +49,20 @@ const STEPS: DiagnosisStep[] = [
   {
     tool: 'getCarrierEvents',
     label: 'Read carrier events',
+    tile: 'tracking',
+    working: 'Reading the carrier events…',
+    found: (record) => `${record.reason} found`,
     run: (record) => ({ summary: record.carrierSummary }),
   },
   {
     tool: 'checkStock',
     label: 'Check stock in other warehouses',
+    tile: 'stock',
+    working: 'Checking other warehouses…',
+    found: (record) =>
+      record.stock.length > 0
+        ? `${record.stock[0].units} units in ${record.stock[0].site}`
+        : 'No spare stock',
     run: (record) => ({
       summary:
         record.stock.length > 0
@@ -72,7 +89,7 @@ const timelineEntrySchema = z.object({
 });
 
 const optionSchema = z.object({
-  kind: z.enum(['split', 'expedite', 'reschedule']),
+  kind: z.enum(['split', 'air', 'expedite', 'reschedule']),
   tool: z.string(),
   title: z.string(),
   description: z.string(),
@@ -87,7 +104,13 @@ const diagnosisSchema = z.union([
     ok: z.literal(true),
     orderId: z.string(),
     customer: z.string(),
-    contact: z.object({ name: z.string(), role: z.string() }),
+    contact: z.object({
+      name: z.string(),
+      role: z.string(),
+      email: z.string(),
+    }),
+    promised: z.string(),
+    eta: z.string(),
     alreadyRecovered: z.string().nullable(),
     rootCause: z.object({ label: z.string(), summary: z.string() }),
     timeline: z.array(timelineEntrySchema),
@@ -107,6 +130,25 @@ const diagnosisSchema = z.union([
   }),
   z.object({ ok: z.literal(false), code: z.string(), result: z.string() }),
 ]);
+
+function setFinding(
+  bridge: AgUiBridge | undefined,
+  orderId: string,
+  tile: FindingTile | null,
+  text: string | null,
+): void {
+  bridge?.updateState((state) => {
+    const current = state['findings'] as { orderId?: unknown } | undefined;
+    const base =
+      tile && current?.orderId === orderId
+        ? current
+        : { orderId, tracking: null, stock: null };
+    return {
+      ...state,
+      findings: tile ? { ...base, [tile]: text } : base,
+    };
+  });
+}
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -133,11 +175,18 @@ export const diagnoseDelayTool = createTool({
     const bridge = getBridge(context?.requestContext);
     const steps: { tool: string; label: string; summary: string }[] = [];
 
+    setFinding(bridge, record.id, null, null);
     for (const step of STEPS) {
       const stepName = `${record.id}/${step.tool}`;
       bridge?.emit({ stepName, kind: 'started' });
+      if (step.tile && step.working) {
+        setFinding(bridge, record.id, step.tile, step.working);
+      }
       await wait(STEP_DELAY_MS);
       const result = step.run(record);
+      if (step.tile && step.found) {
+        setFinding(bridge, record.id, step.tile, step.found(record));
+      }
       bridge?.emitToolCall({
         toolName: step.tool,
         args: { orderId: record.id },
@@ -160,6 +209,8 @@ export const diagnoseDelayTool = createTool({
       orderId: record.id,
       customer: record.customer,
       contact: record.contact,
+      promised: record.promised,
+      eta: record.eta,
       alreadyRecovered: recovery
         ? `${recovery.title} (${recovery.bookingReference})`
         : null,

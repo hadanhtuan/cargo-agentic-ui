@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 export interface Config {
   readonly aiServerUrl: string;
-  readonly agUiUrl: string;
+  readonly copilotKitUrl: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -12,19 +12,19 @@ export class ConfigService {
   private readonly http = inject(HttpClient);
 
   private _aiServerUrl = 'http://localhost:3001';
-  private _agUiUrl = 'http://localhost:3001/ag-ui/exceptionAgent';
+  private _copilotKitUrl = 'http://localhost:3001/copilotkit';
 
   get aiServerUrl(): string {
     return this._aiServerUrl;
   }
 
-  get agUiUrl(): string {
-    return this._agUiUrl;
+  get copilotKitUrl(): string {
+    return this._copilotKitUrl;
   }
 
   async load(configPath = '/config.json'): Promise<void> {
     const config = await firstValueFrom(this.http.get<Config>(configPath));
     this._aiServerUrl = config.aiServerUrl;
-    this._agUiUrl = config.agUiUrl;
+    this._copilotKitUrl = config.copilotKitUrl;
   }
 }

@@ -15,22 +15,52 @@ import {
 } from './tools/filter-orders.tool';
 import { focusOrderTool } from './tools/focus-order.tool';
 import { updateOrderRowTool } from './tools/update-order-row.tool';
-import { emailDraftWidget } from './widgets/email-draft-widget';
+import { emailDraftTool } from './widgets/email-draft-card';
 import { impactWidget } from './widgets/impact-widget';
 import { recoveryOptionsWidget } from './widgets/recovery-options-widget';
 import { rootCauseWidget } from './widgets/root-cause-widget';
 
-export const EXCEPTION_AGENT_ID = 'exceptionAgent';
+export const CARGO_AGENT_ID = 'cargoAgent';
 
 export const DEMO_TODAY = '2026-11-16';
+
+export const DEMO_WEEK = 47;
 
 function orderIdOf(args: Record<string, unknown>): string {
   return typeof args['orderId'] === 'string' ? args['orderId'] : 'the order';
 }
 
+function weekOf(args: Record<string, unknown>): string {
+  return typeof args['week'] === 'number'
+    ? `week ${args['week']}`
+    : 'this week';
+}
+
+const bookingDraft: ToolLabel = (_, done) =>
+  done ? 'Prepared the booking draft' : 'Preparing the booking draft';
+
+const showDiagnosis: ToolLabel = () => 'Showing what I found';
+
 const TOOL_LABELS: Record<string, ToolLabel> = {
-  getAtRiskOrders: (_, done) =>
-    done ? 'Loaded orders at risk' : 'Loading orders at risk',
+  getAtRiskOrders: (args, done) =>
+    done
+      ? `Checked late orders · ${weekOf(args)}`
+      : `Checking late orders · ${weekOf(args)}`,
+  diagnoseDelay: (args, done) =>
+    done ? `Checked ${orderIdOf(args)}` : `Checking ${orderIdOf(args)}`,
+  trackShipment: () => 'Tracking the shipment',
+  getCarrierEvents: () => 'Reading the carrier events',
+  checkStock: () => 'Checking other warehouses',
+  estimateImpact: () => 'Estimating the customer impact',
+  splitShipment: bookingDraft,
+  expediteByAir: bookingDraft,
+  expediteShipment: bookingDraft,
+  rescheduleOrder: bookingDraft,
+  messageWidget: () => 'Writing the answer',
+  rootCauseWidget: showDiagnosis,
+  impactWidget: showDiagnosis,
+  recoveryOptionsWidget: showDiagnosis,
+  emailDraft: () => 'Drafting the email',
   filterOrders: (_, done) =>
     done ? 'Filtered the order table' : 'Filtering the order table',
   clearOrderFilter: (_, done) =>
@@ -50,6 +80,7 @@ function buildDeskContext(): Context[] {
       description: 'Exception desk',
       value: JSON.stringify({
         today: DEMO_TODAY,
+        week: DEMO_WEEK,
         tableFilter: store.filter()?.label ?? null,
         searchQuery: store.query() || null,
         visibleOrderIds: store.visibleOrders().map((order) => order.id),
@@ -59,10 +90,10 @@ function buildDeskContext(): Context[] {
   ];
 }
 
-export function injectExceptionAgentStore() {
+export function injectCargoAgentStore() {
   initAgentStore({
-    agentId: EXCEPTION_AGENT_ID,
-    url: inject(ConfigService).agUiUrl,
+    agentId: CARGO_AGENT_ID,
+    url: inject(ConfigService).copilotKitUrl,
     useServerMemory: true,
     context: buildDeskContext,
     frontendTools: [
@@ -74,11 +105,11 @@ export function injectExceptionAgentStore() {
       rootCauseWidget,
       impactWidget,
       recoveryOptionsWidget,
-      emailDraftWidget,
+      emailDraftTool,
     ],
     toolCallRenderer: [diagnosisCard, ...recoveryResultCards],
     toolLabels: TOOL_LABELS,
   });
 
-  return injectAgentStore(EXCEPTION_AGENT_ID);
+  return injectAgentStore(CARGO_AGENT_ID);
 }

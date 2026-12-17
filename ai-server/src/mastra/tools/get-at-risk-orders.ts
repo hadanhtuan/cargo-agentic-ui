@@ -2,7 +2,7 @@ import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
 import { DEMO_TODAY } from '../data/orders-data.js';
-import { listOrders } from '../data/orders-store.js';
+import { isoWeek, listOrders } from '../data/orders-store.js';
 
 const orderStatusSchema = z.enum([
   'late',
@@ -30,28 +30,33 @@ const orderSummarySchema = z.object({
 export const getAtRiskOrdersTool = createTool({
   id: 'getAtRiskOrders',
   description:
-    'Returns the open sales orders that will or may miss their promised delivery date, sorted by order value. Optional filters narrow the list to key accounts or to given statuses.',
+    'Orders that will miss their promised delivery date. Calls the Cargo API and returns the orders promised in the given ISO calendar week whose ETA is after the promised date, sorted by order value.',
   inputSchema: z.object({
+    week: z
+      .number()
+      .int()
+      .min(1)
+      .max(53)
+      .optional()
+      .describe(
+        'ISO calendar week of the promised date, e.g. 47. Defaults to the current week.',
+      ),
     keyAccountsOnly: z
       .boolean()
       .optional()
       .describe('Only return orders of key accounts'),
-    statuses: z
-      .array(orderStatusSchema)
-      .optional()
-      .describe('Only return orders with one of these statuses'),
   }),
   outputSchema: z.object({
     today: z.string(),
+    week: z.number(),
     orders: z.array(orderSummarySchema),
   }),
-  execute: async ({ keyAccountsOnly, statuses }) => {
+  execute: async ({ week, keyAccountsOnly }) => {
+    const targetWeek = week ?? isoWeek(DEMO_TODAY);
     const orders = listOrders()
+      .filter((order) => isoWeek(order.promised) === targetWeek)
+      .filter((order) => order.delayDays > 0)
       .filter((order) => !keyAccountsOnly || order.keyAccount)
-      .filter(
-        (order) =>
-          !statuses || statuses.length === 0 || statuses.includes(order.status),
-      )
       .sort((a, b) => b.value - a.value)
       .map((order) => ({
         id: order.id,
@@ -66,6 +71,6 @@ export const getAtRiskOrdersTool = createTool({
         status: order.status,
         reason: order.note,
       }));
-    return { today: DEMO_TODAY, orders };
+    return { today: DEMO_TODAY, week: targetWeek, orders };
   },
 });

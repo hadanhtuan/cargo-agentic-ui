@@ -11,7 +11,6 @@ import { type Message, RenderToolCalls } from '@copilotkit/angular';
 import { MarkdownComponent } from 'ngx-markdown';
 
 import { Icon } from '../../ui-common/icon';
-import { CopilotLabel } from '../copilot-label';
 
 type AssistantMessage = Extract<Message, { role: 'assistant' }>;
 
@@ -39,21 +38,29 @@ export interface InterruptOption {
   variant?: 'primary' | 'default';
 }
 
+interface SuspendCall {
+  tool?: unknown;
+  args?: unknown;
+}
+
 interface SuspendPayload {
   title?: unknown;
   message?: unknown;
   items?: unknown;
   options?: unknown;
+  call?: SuspendCall;
 }
 
 interface InterruptMetadata {
   toolName?: unknown;
+  args?: unknown;
   suspendPayload?: SuspendPayload;
 }
 
 interface InterruptView {
   id: string;
   toolName: string;
+  call: string;
   title: string;
   message: string;
   items: ApprovalItem[];
@@ -78,7 +85,7 @@ const DEFAULT_OPTIONS: InterruptOption[] = [
 @Component({
   selector: 'app-chat-messages',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RenderToolCalls, MarkdownComponent, CopilotLabel, Icon],
+  imports: [RenderToolCalls, MarkdownComponent, Icon],
   templateUrl: './chat-messages.html',
   styleUrl: './chat-messages.css',
 })
@@ -168,6 +175,10 @@ function toOptions(value: unknown): InterruptOption[] {
   return value as InterruptOption[];
 }
 
+function toCallText(toolName: string, args: unknown): string {
+  return `${toolName}(${JSON.stringify(args ?? {})})`;
+}
+
 function toInterruptViews(
   pending: Interrupt[],
   resolvedId: string | null,
@@ -178,11 +189,16 @@ function toInterruptViews(
   }
   const metadata = interrupt.metadata as InterruptMetadata | undefined;
   const payload = metadata?.suspendPayload;
+  const toolName =
+    typeof metadata?.toolName === 'string' ? metadata.toolName : 'tool';
   return [
     {
       id: interrupt.id,
-      toolName:
-        typeof metadata?.toolName === 'string' ? metadata.toolName : 'tool',
+      toolName,
+      call:
+        typeof payload?.call?.tool === 'string'
+          ? toCallText(payload.call.tool, payload.call.args)
+          : toCallText(toolName, metadata?.args),
       title:
         typeof payload?.title === 'string' ? payload.title : 'Approval needed',
       message:

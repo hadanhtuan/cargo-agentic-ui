@@ -55,6 +55,7 @@ function parseResult(value: string | undefined): RecoveryResult | undefined {
     @let outcome = result();
     @switch (state()) {
       @case ('booked') {
+        <span class="tool-chip complete">{{ toolName() }} · complete</span>
         <div class="result fade-in">
           <span class="result-icon ok"
             ><app-icon name="checkCircle" [size]="18" [strokeWidth]="2"
@@ -82,21 +83,18 @@ function parseResult(value: string | undefined): RecoveryResult | undefined {
           <span
             >Undone · {{ outcome?.orderId }} is back on its original plan</span
           >
-          <span class="tool-name">{{ toolName() }} · undone</span>
         </div>
       }
       @case ('rejected') {
+        <span class="tool-chip failed">{{ toolName() }} · rejected</span>
         <div class="tool-row">
-          <app-icon name="close" [size]="14" [strokeWidth]="2" />
           <span>Rejected by you · nothing was booked</span>
-          <span class="tool-name">{{ toolName() }} · server</span>
         </div>
       }
       @case ('failed') {
+        <span class="tool-chip failed">{{ toolName() }} · failed</span>
         <div class="tool-row failed">
-          <app-icon name="alert" [size]="14" [strokeWidth]="2" />
           <span>{{ outcome?.result }}</span>
-          <span class="tool-name">{{ toolName() }} · server</span>
         </div>
       }
     }
@@ -119,9 +117,9 @@ function parseResult(value: string | undefined): RecoveryResult | undefined {
       display: flex;
       align-items: flex-start;
       gap: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      border-radius: 12px;
+      border: 1px solid var(--green-line);
+      background: var(--green);
+      border-radius: 14px;
       padding: 12px 14px;
     }
 
@@ -213,7 +211,7 @@ export class RecoveryResultCard implements ToolRenderer<RecoveryArgs> {
 }
 
 export const recoveryResultCards = (
-  ['split', 'expedite', 'reschedule'] as const
+  ['split', 'air', 'expedite', 'reschedule'] as const
 ).map((kind) =>
   createRenderToolCall({
     name: recoveryToolFor(kind),

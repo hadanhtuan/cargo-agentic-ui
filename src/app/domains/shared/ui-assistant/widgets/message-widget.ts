@@ -9,7 +9,6 @@ import { MarkdownComponent } from 'ngx-markdown';
 import { z } from 'zod';
 
 import { createFrontendTool } from '../../util-copilotkit/tool-definition';
-import { CopilotLabel } from '../copilot-label';
 
 const messageWidgetSchema = z.object({
   text: z.string().describe('Markdown-formatted text to show to the user'),
@@ -20,16 +19,11 @@ export type MessageWidgetArgs = z.infer<typeof messageWidgetSchema>;
 @Component({
   selector: 'app-message-widget',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MarkdownComponent, CopilotLabel],
-  template: `
-    <app-copilot-label />
-    <markdown class="md" [data]="text()" />
-  `,
+  imports: [MarkdownComponent],
+  template: `<markdown class="bubble md" [data]="text()" />`,
   styles: `
     :host {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
     }
   `,
 })

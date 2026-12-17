@@ -64,6 +64,14 @@ export function initAgentStore(config: InitAgentStoreConfig): void {
     },
   });
 
+  copilotKit.core.subscribe({
+    onToolExecutionEnd: ({ agentId }) => {
+      if (agentId === config.agentId) {
+        setTimeout(() => httpAgent.setMessages([...httpAgent.messages]));
+      }
+    },
+  });
+
   if (config.toolLabels) {
     inject(ToolLabels).register(config.toolLabels);
   }

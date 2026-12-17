@@ -22,7 +22,7 @@ import { type RecoveryKind } from '../../data/order';
 import { OrderStore } from '../../data/order-store';
 
 const recoveryOptionSchema = z.object({
-  kind: z.enum(['split', 'expedite', 'reschedule']),
+  kind: z.enum(['split', 'air', 'expedite', 'reschedule']),
   title: z.string(),
   description: z.string(),
   arrives: z.string().describe('YYYY-MM-DD'),
@@ -116,7 +116,7 @@ const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
     }
 
     .option {
-      border: 1px solid var(--border);
+      border: 1px solid var(--line);
       background: var(--surface);
       border-radius: 12px;
       padding: 12px 14px;

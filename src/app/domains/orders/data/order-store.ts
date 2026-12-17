@@ -7,23 +7,15 @@ import {
   withState,
 } from '@ngrx/signals';
 
-import { isAtRisk, type Order, type OrderFilter } from './order';
+import {
+  filterLabel,
+  isAtRisk,
+  matchesCriteria,
+  type Order,
+  type OrderCriteria,
+  type OrderFilter,
+} from './order';
 import { OrderClient } from './order-client';
-
-export interface CarrierBar {
-  carrier: string;
-  days: number;
-  share: number;
-}
-
-export interface OrderKpis {
-  atRisk: number;
-  late: number;
-  risk: number;
-  keyAtRisk: number;
-  revenue: number;
-  averageDelay: number;
-}
 
 interface OrderState {
   orders: Order[];
@@ -33,7 +25,6 @@ interface OrderState {
   query: string;
   focusedId: string | null;
   touchedIds: readonly string[];
-  baseline: OrderKpis | null;
 }
 
 const initialState: OrderState = {
@@ -44,37 +35,7 @@ const initialState: OrderState = {
   query: '',
   focusedId: null,
   touchedIds: [],
-  baseline: null,
 };
-
-function computeKpis(orders: readonly Order[]): OrderKpis {
-  const atRisk = orders.filter(isAtRisk);
-  const late = atRisk.filter((order) => order.status === 'late').length;
-  const delaySum = atRisk.reduce((sum, order) => sum + order.delayDays, 0);
-  return {
-    atRisk: atRisk.length,
-    late,
-    risk: atRisk.length - late,
-    keyAtRisk: atRisk.filter((order) => order.keyAccount).length,
-    revenue: atRisk.reduce((sum, order) => sum + order.value, 0),
-    averageDelay: atRisk.length > 0 ? delaySum / atRisk.length : 0,
-  };
-}
-
-function computeCarrierBars(orders: readonly Order[]): CarrierBar[] {
-  const days = new Map<string, number>();
-  for (const order of orders) {
-    if (order.delayDays > 0) {
-      days.set(order.carrier, (days.get(order.carrier) ?? 0) + order.delayDays);
-    }
-  }
-  const sorted = [...days.entries()]
-    .map(([carrier, total]) => ({ carrier, days: total }))
-    .sort((a, b) => b.days - a.days)
-    .slice(0, 4);
-  const max = sorted[0]?.days ?? 1;
-  return sorted.map((bar) => ({ ...bar, share: bar.days / max }));
-}
 
 function matchesQuery(order: Order, query: string): boolean {
   const needle = query.trim().toLowerCase();
@@ -98,8 +59,6 @@ export const OrderStore = signalStore(
         .filter((order) => !filter || filter.orderIds.includes(order.id))
         .filter((order) => matchesQuery(order, store.query()));
     }),
-    kpis: computed(() => computeKpis(store.orders())),
-    carrierBars: computed(() => computeCarrierBars(store.orders())),
     topExposure: computed(
       () =>
         store
@@ -114,11 +73,7 @@ export const OrderStore = signalStore(
       patchState(store, { loading: true, error: null });
       try {
         const orders = await client.loadOrders();
-        patchState(store, {
-          orders,
-          loading: false,
-          baseline: store.baseline() ?? computeKpis(orders),
-        });
+        patchState(store, { orders, loading: false });
       } catch {
         patchState(store, {
           loading: false,
@@ -131,12 +86,18 @@ export const OrderStore = signalStore(
       const normalized = orderId.trim().toUpperCase();
       return store.orders().find((order) => order.id === normalized);
     },
-    applyFilter(filter: OrderFilter): string[] {
-      const known = new Set(store.orders().map((order) => order.id));
-      const orderIds = filter.orderIds
-        .map((id) => id.trim().toUpperCase())
-        .filter((id) => known.has(id));
-      patchState(store, { filter: { label: filter.label, orderIds } });
+    applyFilter(criteria: OrderCriteria): string[] {
+      if (!criteria.keyAccountsOnly && !criteria.lateOnly) {
+        patchState(store, { filter: null });
+        return store.orders().map((order) => order.id);
+      }
+      const orderIds = store
+        .orders()
+        .filter((order) => matchesCriteria(order, criteria))
+        .map((order) => order.id);
+      patchState(store, {
+        filter: { ...criteria, label: filterLabel(criteria), orderIds },
+      });
       return orderIds;
     },
     clearFilter(): void {

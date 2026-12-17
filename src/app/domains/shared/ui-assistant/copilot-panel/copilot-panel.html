@@ -4,20 +4,19 @@
     <button
       type="button"
       class="rail-open"
-      aria-label="Open Copilot"
-      title="Open Copilot"
+      aria-label="Open Cargo assistant"
+      title="Open Cargo assistant"
       (click)="toggle()">
-      <app-icon name="copilot" [size]="17" />
+      <app-icon name="copilot" [size]="18" />
     </button>
     @if (status() === 'waiting') {
-      <span class="attention" title="Copilot is waiting for you"></span>
+      <span class="attention" title="The assistant is waiting for you"></span>
     }
   </div>
 } @else if (info) {
   <header class="head">
-    <span class="logo"><app-icon name="copilot" /></span>
     <div class="title">
-      <span class="name">Copilot</span>
+      <span class="name">Cargo assistant</span>
       <span class="status">
         <span
           class="status-dot status-{{ status() }}"
@@ -37,7 +36,7 @@
       <button
         type="button"
         class="btn btn-icon"
-        aria-label="Collapse Copilot panel"
+        aria-label="Collapse the assistant"
         title="Collapse"
         (click)="toggle()">
         <app-icon name="panel" />
@@ -45,29 +44,9 @@
     </div>
   </header>
 
-  <div class="sees" aria-label="What Copilot sees">
-    <span>Sees</span>
-    @for (contextChip of info.contextChips(); track contextChip.label) {
-      <span class="context" [class.highlighted]="contextChip.highlighted">{{
-        contextChip.label
-      }}</span>
-    }
-  </div>
-
   <div class="thread" #thread aria-live="polite">
-    <div class="greeting">
-      <app-copilot-label />
-      <p>{{ info.greeting() }}</p>
-    </div>
-
     @if (showSuggestions()) {
-      <div class="suggestions">
-        @for (suggestion of info.suggestions(); track suggestion.prompt) {
-          <button type="button" class="suggestion" (click)="ask(suggestion)">
-            {{ suggestion.label }}
-          </button>
-        }
-      </div>
+      <p class="empty-hint">Ask about late orders, shipments or customers.</p>
     }
 
     <app-chat-messages
@@ -80,8 +59,17 @@
   </div>
 
   <form class="composer" autocomplete="off" (ngSubmit)="submit()">
+    @if (showSuggestions()) {
+      <div class="suggestions">
+        @for (suggestion of info.suggestions(); track suggestion.prompt) {
+          <button type="button" class="suggestion" (click)="ask(suggestion)">
+            {{ suggestion.label }}
+          </button>
+        }
+      </div>
+    }
     <div class="composer-box">
-      <label for="copilot-composer" class="sr-only">Message Copilot</label>
+      <label for="copilot-composer" class="sr-only">Message the assistant</label>
       <textarea
         id="copilot-composer"
         #composer
@@ -90,37 +78,29 @@
         [placeholder]="placeholder()"
         [(ngModel)]="draft"
         (keydown)="onComposerKeydown($event)"></textarea>
-      <div class="composer-row">
-        @let tag = info.composerTag();
-        @if (tag) {
-          <span class="composer-tag mono">{{ tag }}</span>
-        }
-        <span class="composer-note">Sees this page</span>
-        @if (isRunning()) {
-          <button
-            type="button"
-            class="btn btn-sm stop"
-            aria-label="Stop Copilot"
-            (click)="stopRun()">
-            <app-icon name="stop" [size]="12" />
-            Stop
-          </button>
-        } @else {
-          <button
-            type="submit"
-            class="btn btn-primary send"
-            aria-label="Send message"
-            [disabled]="!draft().trim()">
-            <app-icon name="arrowUp" [strokeWidth]="2" />
-          </button>
-        }
-      </div>
+      @if (isRunning()) {
+        <button
+          type="button"
+          class="btn btn-sm stop"
+          aria-label="Stop the assistant"
+          (click)="stopRun()">
+          <app-icon name="stop" [size]="12" />
+          Stop
+        </button>
+      } @else {
+        <button
+          type="submit"
+          class="btn btn-primary send"
+          aria-label="Send message"
+          [disabled]="!draft().trim()">
+          <app-icon name="arrowUp" [strokeWidth]="2" />
+        </button>
+      }
     </div>
     <p class="footnote">
-      Anything that costs money or contacts a customer asks for your approval
-      first.
+      Bookings and emails always wait for your approval.
     </p>
   </form>
 } @else {
-  <p class="unavailable">Copilot is not available.</p>
+  <p class="unavailable">The assistant is not available.</p>
 }

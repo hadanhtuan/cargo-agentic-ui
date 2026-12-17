@@ -46,6 +46,7 @@ const ICONS = {
   pause: {
     paths: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0', 'M10 9v6M14 9v6'],
   },
+  pauseBars: { paths: ['M9 7v10', 'M15 7v10'] },
   undo: { paths: ['M9 14 4 9l5-5', 'M4 9h11a5 5 0 0 1 0 10h-3'] },
   mail: {
     paths: [
@@ -57,6 +58,9 @@ const ICONS = {
   arrowUp: { paths: ['M12 19V5', 'm5 12 7-7 7 7'] },
   newChat: {
     paths: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+  },
+  edit: {
+    paths: ['M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
   },
   panel: {
     paths: [

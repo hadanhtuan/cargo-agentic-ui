@@ -4,6 +4,8 @@ export const AG_UI_BRIDGE_KEY = 'agUiBridge';
 
 export type AgUiStepEventKind = 'started' | 'finished';
 
+export type AgUiState = Record<string, unknown>;
+
 export interface AgUiStepEvent {
   stepName: string;
   kind: AgUiStepEventKind;
@@ -20,6 +22,7 @@ export interface AgUiToolCallEvent {
 export interface AgUiBridge {
   emit(event: AgUiStepEvent): void;
   emitToolCall(event: AgUiToolCallEvent): void;
+  updateState(update: (state: AgUiState) => AgUiState): void;
 }
 
 interface BridgeAwareRequestContext {
@@ -47,7 +50,9 @@ export function getBridge(
     candidate &&
     typeof candidate === 'object' &&
     typeof (candidate as { emit?: unknown }).emit === 'function' &&
-    typeof (candidate as { emitToolCall?: unknown }).emitToolCall === 'function'
+    typeof (candidate as { emitToolCall?: unknown }).emitToolCall ===
+      'function' &&
+    typeof (candidate as { updateState?: unknown }).updateState === 'function'
   ) {
     return candidate as AgUiBridge;
   }

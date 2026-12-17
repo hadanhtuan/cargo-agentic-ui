@@ -1,16 +1,11 @@
 @for (view of views(); track view.id) {
   @if (view.role === 'user') {
     @if (view.text) {
-      <div class="user-row fade-in">
-        <div class="user-bubble">{{ view.text }}</div>
-      </div>
+      <div class="bubble user fade-in">{{ view.text }}</div>
     }
   } @else {
     @if (view.text) {
-      <div class="assistant-text fade-in">
-        <app-copilot-label />
-        <markdown class="md" [data]="view.text" />
-      </div>
+      <markdown class="bubble md fade-in" [data]="view.text" />
     }
     @for (call of view.toolCalls; track call.id) {
       <div class="tool-call fade-in">
@@ -25,14 +20,18 @@
 }
 
 @for (interrupt of interrupts(); track interrupt.id) {
+  <span class="tool-chip fade-in">{{ interrupt.toolName }} · paused</span>
   <section class="approval fade-in" aria-label="Approval needed">
     <div class="approval-head">
       <app-icon name="pause" [size]="15" [strokeWidth]="2" />
-      <span>Approval needed</span>
-      <span class="approval-tool mono">{{ interrupt.toolName }} · paused</span>
+      <span>Run paused · approval needed</span>
     </div>
     <div class="approval-body">
-      <span class="approval-title">{{ interrupt.title }}</span>
+      <p class="approval-message">{{ interrupt.message }}</p>
+      <div class="approval-title-row">
+        <span class="approval-title">{{ interrupt.title }}</span>
+        <span class="approval-draft">Draft · not booked</span>
+      </div>
       @if (interrupt.items.length > 0) {
         <dl class="approval-items">
           @for (item of interrupt.items; track item.label) {
@@ -41,24 +40,27 @@
           }
         </dl>
       }
+      <div class="approval-call">
+        <span class="approval-call-label">You approve this exact call</span>
+        <code class="mono">{{ interrupt.call }}</code>
+      </div>
       <div class="approval-actions">
         @for (option of interrupt.options; track option.id) {
           <button
             type="button"
             class="btn"
-            [class.btn-primary]="option.variant === 'primary'"
+            [class.btn-approve]="option.variant === 'primary'"
             (click)="resolve(interrupt.id, option)">
             {{ option.label }}
           </button>
         }
       </div>
-      <span class="approval-hint">{{ interrupt.message }}</span>
     </div>
   </section>
 }
 
 @if (showTyping()) {
-  <div class="typing" role="status" aria-label="Copilot is working">
+  <div class="typing" role="status" aria-label="The assistant is working">
     <span></span>
     <span></span>
     <span></span>

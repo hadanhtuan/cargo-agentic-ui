@@ -26,14 +26,13 @@ import {
   type ResumeInterruptEvent,
 } from '../chat-messages/chat-messages';
 import { ChatRegistry, type ChatSuggestion } from '../chat-registry';
-import { CopilotLabel } from '../copilot-label';
 
 type PanelStatus = 'ready' | 'working' | 'waiting';
 
 @Component({
   selector: 'app-copilot-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ChatMessages, CopilotLabel, Icon],
+  imports: [FormsModule, ChatMessages, Icon],
   templateUrl: './copilot-panel.html',
   styleUrl: './copilot-panel.css',
   host: {

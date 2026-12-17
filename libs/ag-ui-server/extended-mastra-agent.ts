@@ -9,10 +9,12 @@ import { Observable } from 'rxjs';
 import { defaultStore, type Store } from './memory-store.js';
 import {
   type AgUiBridge,
+  type AgUiState,
   type AgUiStepEvent,
   type AgUiToolCallEvent,
   attachBridge,
 } from './step-bridge.js';
+import type { ToolEvent, ToolEventListener } from './tool-events.js';
 
 interface ExtendedLocalAgentOptions {
   agentId: string;
@@ -20,6 +22,20 @@ interface ExtendedLocalAgentOptions {
   resourceId: string;
   requestContext?: RequestContext;
   store?: Store;
+  onToolEvent?: ToolEventListener;
+}
+
+type ToolEventInput = Omit<ToolEvent, 'threadId' | 'runId'>;
+
+interface JsonPatchOperation {
+  op: 'add' | 'replace' | 'remove';
+  path: string;
+  value?: unknown;
+}
+
+interface SystemContextMessage {
+  role: 'system';
+  content: string;
 }
 
 interface ClientToolDefinition {
@@ -46,11 +62,9 @@ interface PendingInterrupt extends InterruptDescriptor {
 
 interface StreamHandlers {
   onTextPart: (delta: string, messageId: string) => void;
-  onToolCallPart: (value: {
-    toolCallId: string;
-    toolName: string;
-    args: unknown;
-  }) => void;
+  onToolCallStart: (value: { toolCallId: string; toolName: string }) => void;
+  onToolCallArgs: (value: { toolCallId: string; delta: string }) => void;
+  onToolCallEnd: (value: { toolCallId: string }) => void;
   onToolResultPart: (value: { toolCallId: string; result: unknown }) => void;
   onRunInterrupted: (interrupt: PendingInterrupt) => void;
   onRunFinished: () => void;
@@ -281,12 +295,51 @@ function safeParseJson(value: string): unknown {
   }
 }
 
+function toJsonPointer(key: string): string {
+  return `/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+}
+
+function diffState(previous: AgUiState, next: AgUiState): JsonPatchOperation[] {
+  const operations: JsonPatchOperation[] = [];
+  for (const key of Object.keys(previous)) {
+    if (!(key in next)) {
+      operations.push({ op: 'remove', path: toJsonPointer(key) });
+    }
+  }
+  for (const [key, value] of Object.entries(next)) {
+    if (!(key in previous)) {
+      operations.push({ op: 'add', path: toJsonPointer(key), value });
+    } else if (JSON.stringify(previous[key]) !== JSON.stringify(value)) {
+      operations.push({ op: 'replace', path: toJsonPointer(key), value });
+    }
+  }
+  return operations;
+}
+
+function toContextMessages(
+  context: RunAgentInput['context'] | undefined,
+): SystemContextMessage[] {
+  if (!context || context.length === 0) {
+    return [];
+  }
+  return [
+    {
+      role: 'system',
+      content: [
+        'Context from the app the user is looking at:',
+        ...context.map((entry) => `${entry.description}: ${entry.value}`),
+      ].join('\n'),
+    },
+  ];
+}
+
 export class ExtendedMastraAgent extends AbstractAgent {
   override readonly agentId: string;
   readonly agent: Agent;
   readonly resourceId: string;
   readonly requestContext: RequestContext;
   readonly store: Store;
+  readonly onToolEvent?: ToolEventListener;
 
   constructor(options: ExtendedLocalAgentOptions) {
     super({ agentId: options.agentId });
@@ -295,6 +348,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
     this.resourceId = options.resourceId;
     this.requestContext = options.requestContext ?? new RequestContext();
     this.store = options.store ?? defaultStore;
+    this.onToolEvent = options.onToolEvent;
   }
 
   override clone(): ExtendedMastraAgent {
@@ -304,7 +358,27 @@ export class ExtendedMastraAgent extends AbstractAgent {
       resourceId: this.resourceId,
       requestContext: this.requestContext,
       store: this.store,
+      onToolEvent: this.onToolEvent,
     });
+  }
+
+  private notifyToolEvent(input: RunAgentInput, event: ToolEventInput): void {
+    this.onToolEvent?.({
+      ...event,
+      threadId: input.threadId,
+      runId: input.runId,
+    });
+  }
+
+  private cachedToolName(
+    threadId: string,
+    toolCallId: string | undefined,
+  ): string | undefined {
+    return toolCallId
+      ? this.store.get(
+          createToolCallCacheKey(this.agentId, threadId, toolCallId),
+        )?.toolName
+      : undefined;
   }
 
   override run(input: RunAgentInput): ReturnType<AbstractAgent['run']> {
@@ -312,6 +386,19 @@ export class ExtendedMastraAgent extends AbstractAgent {
       const assistantMessageId = randomUUID();
       const startedSteps = new Set<string>();
       const finishedSteps = new Set<string>();
+      let state: AgUiState = { ...asRecord(input.state) };
+
+      const updateState = (update: (current: AgUiState) => AgUiState): void => {
+        const next = update(state);
+        const delta = diffState(state, next);
+        state = next;
+        if (delta.length > 0) {
+          observer.next({
+            type: EventType.STATE_DELTA,
+            delta,
+          } as BaseEvent);
+        }
+      };
 
       const emitStep = (event: AgUiStepEvent): void => {
         const seen = event.kind === 'started' ? startedSteps : finishedSteps;
@@ -345,6 +432,13 @@ export class ExtendedMastraAgent extends AbstractAgent {
           type: EventType.TOOL_CALL_END,
           toolCallId,
         } as BaseEvent);
+        this.notifyToolEvent(input, {
+          type: 'call',
+          toolCallId,
+          toolName: event.toolName,
+          side: 'server',
+          args: event.args,
+        });
         if (event.result !== undefined) {
           observer.next({
             type: EventType.TOOL_CALL_RESULT,
@@ -353,10 +447,21 @@ export class ExtendedMastraAgent extends AbstractAgent {
             messageId: randomUUID(),
             role: 'tool',
           } as BaseEvent);
+          this.notifyToolEvent(input, {
+            type: 'result',
+            toolCallId,
+            toolName: event.toolName,
+            side: 'server',
+            result: event.result,
+          });
         }
       };
 
-      const bridge: AgUiBridge = { emit: emitStep, emitToolCall };
+      const bridge: AgUiBridge = {
+        emit: emitStep,
+        emitToolCall,
+        updateState,
+      };
       attachBridge(this.requestContext, bridge);
 
       observer.next({
@@ -374,18 +479,22 @@ export class ExtendedMastraAgent extends AbstractAgent {
             delta,
           } as BaseEvent);
         },
-        onToolCallPart: ({ toolCallId, toolName, args }) => {
+        onToolCallStart: ({ toolCallId, toolName }) => {
           observer.next({
             type: EventType.TOOL_CALL_START,
             parentMessageId: assistantMessageId,
             toolCallId,
             toolCallName: toolName,
           } as BaseEvent);
+        },
+        onToolCallArgs: ({ toolCallId, delta }) => {
           observer.next({
             type: EventType.TOOL_CALL_ARGS,
             toolCallId,
-            delta: JSON.stringify(args),
+            delta,
           } as BaseEvent);
+        },
+        onToolCallEnd: ({ toolCallId }) => {
           observer.next({
             type: EventType.TOOL_CALL_END,
             toolCallId,
@@ -401,6 +510,14 @@ export class ExtendedMastraAgent extends AbstractAgent {
           } as BaseEvent);
         },
         onRunInterrupted: (interrupt) => {
+          this.notifyToolEvent(input, {
+            type: 'paused',
+            toolCallId: interrupt.toolCallId,
+            toolName: interrupt.toolName,
+            side: 'server',
+            args: interrupt.args,
+            payload: interrupt.suspendPayload,
+          });
           observer.next({
             type: EventType.RUN_FINISHED,
             threadId: input.threadId,
@@ -470,11 +587,24 @@ export class ExtendedMastraAgent extends AbstractAgent {
     );
     const clientTools = toClientTools(input.tools);
     const clientToolNames = new Set(Object.keys(clientTools));
+    const openToolCalls = new Map<string, string>();
 
     this.requestContext.set('ag-ui', { context: input.context });
 
     let activeToolCallId: string | undefined;
     let activeToolName: string | undefined;
+
+    const closeOpenToolCalls = (): void => {
+      for (const toolCallId of openToolCalls.keys()) {
+        handlers.onToolCallEnd({ toolCallId });
+      }
+      openToolCalls.clear();
+    };
+
+    const finishRun = (): void => {
+      closeOpenToolCalls();
+      handlers.onRunFinished();
+    };
 
     try {
       const stream = await this.createMastraStream(
@@ -494,6 +624,38 @@ export class ExtendedMastraAgent extends AbstractAgent {
             }
             break;
           }
+          case 'tool-call-input-streaming-start': {
+            const payload = (
+              chunk as { payload: { toolCallId: string; toolName: string } }
+            ).payload;
+            if (!openToolCalls.has(payload.toolCallId)) {
+              openToolCalls.set(payload.toolCallId, '');
+              handlers.onToolCallStart({
+                toolCallId: payload.toolCallId,
+                toolName: payload.toolName,
+              });
+            }
+            break;
+          }
+          case 'tool-call-delta': {
+            const payload = (
+              chunk as {
+                payload: { toolCallId: string; argsTextDelta?: string };
+              }
+            ).payload;
+            const streamed = openToolCalls.get(payload.toolCallId);
+            if (streamed !== undefined && payload.argsTextDelta) {
+              openToolCalls.set(
+                payload.toolCallId,
+                streamed + payload.argsTextDelta,
+              );
+              handlers.onToolCallArgs({
+                toolCallId: payload.toolCallId,
+                delta: payload.argsTextDelta,
+              });
+            }
+            break;
+          }
           case 'tool-call': {
             const payload = (
               chunk as {
@@ -507,7 +669,30 @@ export class ExtendedMastraAgent extends AbstractAgent {
             activeToolCallId = payload.toolCallId;
             activeToolName = payload.toolName;
             cacheToolCall(this.store, this.agentId, input.threadId, payload);
-            handlers.onToolCallPart(payload);
+            const streamed = openToolCalls.get(payload.toolCallId);
+            if (streamed === undefined) {
+              handlers.onToolCallStart({
+                toolCallId: payload.toolCallId,
+                toolName: payload.toolName,
+              });
+            }
+            if (!streamed) {
+              handlers.onToolCallArgs({
+                toolCallId: payload.toolCallId,
+                delta: JSON.stringify(payload.args ?? {}),
+              });
+            }
+            openToolCalls.delete(payload.toolCallId);
+            handlers.onToolCallEnd({ toolCallId: payload.toolCallId });
+            this.notifyToolEvent(input, {
+              type: 'call',
+              toolCallId: payload.toolCallId,
+              toolName: payload.toolName,
+              side: clientToolNames.has(payload.toolName)
+                ? 'browser'
+                : 'server',
+              args: payload.args,
+            });
             break;
           }
           case 'tool-call-approval':
@@ -523,6 +708,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
                 };
               }
             ).payload;
+            closeOpenToolCalls();
             handlers.onRunInterrupted({
               kind:
                 (chunk as { type: string }).type === 'tool-call-approval'
@@ -539,11 +725,29 @@ export class ExtendedMastraAgent extends AbstractAgent {
           }
           case 'tool-result': {
             const payload = (
-              chunk as { payload: { toolCallId: string; result: unknown } }
+              chunk as {
+                payload: {
+                  toolCallId: string;
+                  toolName?: string;
+                  result: unknown;
+                };
+              }
             ).payload;
             activeToolCallId = undefined;
             activeToolName = undefined;
-            handlers.onToolResultPart(payload);
+            handlers.onToolResultPart({
+              toolCallId: payload.toolCallId,
+              result: payload.result,
+            });
+            this.notifyToolEvent(input, {
+              type: 'result',
+              toolCallId: payload.toolCallId,
+              toolName:
+                payload.toolName ??
+                this.cachedToolName(input.threadId, payload.toolCallId),
+              side: 'server',
+              result: payload.result,
+            });
             break;
           }
           case 'tripwire': {
@@ -551,7 +755,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
               (chunk as { payload?: { reason?: string } }).payload?.reason ??
               'The request was blocked by a guardrail.';
             handlers.onTextPart(reason, assistantMessageId);
-            handlers.onRunFinished();
+            finishRun();
             return;
           }
           case 'error': {
@@ -567,9 +771,10 @@ export class ExtendedMastraAgent extends AbstractAgent {
                 handlers,
                 message,
               );
-              handlers.onRunFinished();
+              finishRun();
               return;
             }
+            closeOpenToolCalls();
             handlers.onError(new Error(message));
             return;
           }
@@ -580,7 +785,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
               clientToolNames,
               handlers,
             );
-            handlers.onRunFinished();
+            finishRun();
             return;
           }
         }
@@ -592,7 +797,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
         clientToolNames,
         handlers,
       );
-      handlers.onRunFinished();
+      finishRun();
     } catch (error) {
       if (activeToolCallId) {
         finalizeActiveToolCall(
@@ -602,9 +807,10 @@ export class ExtendedMastraAgent extends AbstractAgent {
           handlers,
           error instanceof Error ? error.message : 'Tool execution failed.',
         );
-        handlers.onRunFinished();
+        finishRun();
         return;
       }
+      closeOpenToolCalls();
       handlers.onError(error);
     }
   }
@@ -617,6 +823,17 @@ export class ExtendedMastraAgent extends AbstractAgent {
     const resumeEntry = input.resume?.[0];
     const interrupt = parseInterruptId(resumeEntry?.interruptId);
     const memory = { thread: input.threadId, resource: this.resourceId };
+    const context = toContextMessages(input.context);
+
+    if (interrupt) {
+      this.notifyToolEvent(input, {
+        type: 'resumed',
+        toolCallId: interrupt.toolCallId,
+        toolName: this.cachedToolName(input.threadId, interrupt.toolCallId),
+        side: 'server',
+        payload: resumeEntry?.payload,
+      });
+    }
 
     if (interrupt?.kind === 'approval') {
       const approved = readApproved(resumeEntry?.payload);
@@ -643,6 +860,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
         toolCallId: interrupt.toolCallId,
         memory,
         clientTools,
+        context,
         requestContext: this.requestContext,
       });
     }
@@ -651,6 +869,7 @@ export class ExtendedMastraAgent extends AbstractAgent {
       memory: this.agent.hasOwnMemory() ? memory : undefined,
       runId: input.runId,
       clientTools,
+      context,
       requestContext: this.requestContext,
     });
   }
@@ -662,6 +881,7 @@ export function getExtendedLocalAgent(options: {
   resourceId: string;
   requestContext?: RequestContext;
   store?: Store;
+  onToolEvent?: ToolEventListener;
 }): ExtendedMastraAgent {
   const agent = options.mastra.getAgent(options.agentId);
   if (!agent) {
@@ -673,5 +893,6 @@ export function getExtendedLocalAgent(options: {
     resourceId: options.resourceId,
     requestContext: options.requestContext,
     store: options.store,
+    onToolEvent: options.onToolEvent,
   });
 }

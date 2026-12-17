@@ -69,7 +69,9 @@ function readSummary(content: string): string | null {
     <div class="card">
       <div class="head">
         <span class="title">{{ title() }}</span>
-        <span class="tool mono">diagnoseDelay · server</span>
+        <span class="tool-chip" [class.complete]="complete()"
+          >diagnoseDelay · {{ complete() ? 'complete' : 'running' }}</span
+        >
       </div>
       @if (error()) {
         <p class="error">{{ error() }}</p>
@@ -127,7 +129,10 @@ function readSummary(content: string): string | null {
       font-size: 13px;
     }
 
-    .tool,
+    .tool-chip {
+      margin-left: auto;
+    }
+
     .step-tool {
       margin-left: auto;
       font-size: 11px;
@@ -204,7 +209,7 @@ export class DiagnosisCard implements ToolRenderer<DiagnoseDelayArgs> {
     () => this.toolCall().args.orderId?.trim().toUpperCase() ?? '',
   );
 
-  private readonly complete = computed(
+  protected readonly complete = computed(
     () => this.toolCall().status === 'complete',
   );
 

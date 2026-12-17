@@ -56,6 +56,7 @@ export function reset(store: Signal<AgentStore>): void {
   const agent = store().agent;
   agent.abortRun();
   agent.messages = [];
+  agent.setState({});
   agent.pendingInterrupts = [];
   agent.threadId = randomUUID();
   if (agent instanceof AppHttpAgent) {

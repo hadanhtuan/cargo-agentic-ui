@@ -3,7 +3,7 @@ export const DEMO_TODAY = '2026-11-16';
 export type OrderStatus =
   'late' | 'risk' | 'watch' | 'mitigated' | 'expedited' | 'rescheduled';
 
-export type RecoveryKind = 'split' | 'expedite' | 'reschedule';
+export type RecoveryKind = 'split' | 'air' | 'expedite' | 'reschedule';
 
 export type TransportMode = 'Ocean' | 'Rail' | 'Road' | 'Air';
 
@@ -46,7 +46,7 @@ export interface OrderRecord {
   id: string;
   customer: string;
   keyAccount: boolean;
-  contact: { name: string; role: string };
+  contact: { name: string; role: string; email: string };
   from: string;
   to: string;
   carrier: string;
@@ -80,7 +80,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10482',
     customer: 'Müller Maschinenbau',
     keyAccount: true,
-    contact: { name: 'Jonas Weber', role: 'Purchasing' },
+    contact: {
+      name: 'Jonas Weber',
+      role: 'Logistics',
+      email: 'logistics@mueller-maschinenbau.de',
+    },
     from: 'Shanghai',
     to: 'Hamburg',
     carrier: 'Northsea Line',
@@ -97,7 +101,7 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     carrierSummary: 'Northsea Line · release expected Fri, Nov 20',
     rootCause:
       'Container NSLU 482193-0 has been held by Hamburg customs since Fri, Nov 13 because the certificate of origin is missing. Northsea Line expects release on Fri, Nov 20. With the road leg, delivery moves to Mon, Nov 23.',
-    customerNeed: 'Assembly line needs 120 units on Wed, Nov 18',
+    customerNeed: 'Assembly line needs 40 units on Wed, Nov 18',
     lineStopRisk: 'likely',
     events: [
       { date: '2026-10-21', label: 'Departed Shanghai', state: 'done' },
@@ -108,7 +112,7 @@ export const ORDER_SEED: readonly OrderRecord[] = [
       { date: '2026-11-23', label: 'Delivery, estimated', state: 'future' },
     ],
     stock: [
-      { site: 'Leipzig DC', units: 140 },
+      { site: 'Hamburg DC', units: 40 },
       { site: 'Shanghai plant', units: 400 },
     ],
     recoveryPlans: [
@@ -116,27 +120,31 @@ export const ORDER_SEED: readonly OrderRecord[] = [
         kind: 'split',
         title: 'Split shipment',
         description:
-          'Send 120 units from Leipzig DC by road today. The other 80 follow once customs releases the container.',
+          'Send the 40 units in stock at Hamburg DC by road today. The other 160 follow once customs releases the container.',
         arrives: '2026-11-17',
         extraCost: 410,
         delayDaysAfter: 0,
         recommended: true,
         approvalItems: [
-          { label: 'Reserve stock', value: '120 units · Leipzig DC' },
+          { label: 'Reserve stock', value: '40 units · Hamburg DC' },
           {
             label: 'Book transport',
             value: 'TransAlp Freight · pickup today 15:00',
           },
           { label: 'Arrives', value: 'Tue, Nov 17 · one day early' },
+          {
+            label: 'Rest of the order',
+            value: '160 units after customs release · Mon, Nov 23',
+          },
           { label: 'Extra cost', value: '€410 · cost center LOG-DE' },
         ],
         bookingReference: 'TA-55821',
-        resultSummary: '120 units arrive Tue, Nov 17',
+        resultSummary: '40 units arrive Tue, Nov 17',
         statusAfter: 'mitigated',
-        noteAfter: '120 of 200 units',
+        noteAfter: '40 of 200 units',
       },
       {
-        kind: 'expedite',
+        kind: 'air',
         title: 'Air-freight replacement',
         description:
           'Fly 200 replacement units from the Shanghai plant. The held container goes into stock when it clears.',
@@ -183,7 +191,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10512',
     customer: 'Helix Pharma',
     keyAccount: true,
-    contact: { name: 'Dr. Elena Ruiz', role: 'Supply Chain' },
+    contact: {
+      name: 'Dr. Elena Ruiz',
+      role: 'Supply Chain',
+      email: 'elena.ruiz@helix-pharma.es',
+    },
     from: 'Basel',
     to: 'Madrid',
     carrier: 'Helvetic Rail',
@@ -279,7 +291,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10491',
     customer: 'Alpine Medical',
     keyAccount: true,
-    contact: { name: 'Lukas Gruber', role: 'Operations' },
+    contact: {
+      name: 'Lukas Gruber',
+      role: 'Operations',
+      email: 'lukas.gruber@alpine-medical.at',
+    },
     from: 'Hamburg',
     to: 'Vienna',
     carrier: 'Danube Freight',
@@ -354,7 +370,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10477',
     customer: 'Nordwind Retail',
     keyAccount: true,
-    contact: { name: 'Mia Hansen', role: 'Store Logistics' },
+    contact: {
+      name: 'Mia Hansen',
+      role: 'Store Logistics',
+      email: 'mia.hansen@nordwind-retail.de',
+    },
     from: 'Rotterdam',
     to: 'Munich',
     carrier: 'TransAlp Freight',
@@ -426,7 +446,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10466',
     customer: 'Baltic Home',
     keyAccount: false,
-    contact: { name: 'Piotr Nowak', role: 'Buyer' },
+    contact: {
+      name: 'Piotr Nowak',
+      role: 'Buyer',
+      email: 'piotr.nowak@baltic-home.pl',
+    },
     from: 'Gdańsk',
     to: 'Berlin',
     carrier: 'Amber Road',
@@ -494,7 +518,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10499',
     customer: 'Kontor Office',
     keyAccount: false,
-    contact: { name: 'Jana Svoboda', role: 'Office Manager' },
+    contact: {
+      name: 'Jana Svoboda',
+      role: 'Office Manager',
+      email: 'jana.svoboda@kontor-office.cz',
+    },
     from: 'Bremen',
     to: 'Prague',
     carrier: 'Elbe Cargo',
@@ -566,7 +594,11 @@ export const ORDER_SEED: readonly OrderRecord[] = [
     id: 'SO-10503',
     customer: 'Ferro Components',
     keyAccount: true,
-    contact: { name: 'Claire Martin', role: 'Procurement' },
+    contact: {
+      name: 'Claire Martin',
+      role: 'Procurement',
+      email: 'claire.martin@ferro-components.fr',
+    },
     from: 'Antwerp',
     to: 'Lyon',
     carrier: 'Rhône Logistics',

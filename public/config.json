@@ -1,4 +1,4 @@
 {
   "aiServerUrl": "http://localhost:3001",
-  "agUiUrl": "http://localhost:3001/ag-ui/exceptionAgent"
+  "copilotKitUrl": "http://localhost:3001/copilotkit"
 }

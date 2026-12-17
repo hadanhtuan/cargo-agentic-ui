@@ -6,6 +6,7 @@ import {
   recordEmail,
   undoRecovery,
 } from '../data/orders-store.js';
+import { recordAudit } from '../policy/audit-log.js';
 
 interface EmailBody {
   to?: unknown;
@@ -37,7 +38,18 @@ export async function undoRecoveryHandler(
 ): Promise<Response> {
   const orderId = c.req.param('orderId') ?? '';
   const order = undoRecovery(orderId);
-  return order ? c.json({ order }) : notFound(c, orderId);
+  if (!order) {
+    return notFound(c, orderId);
+  }
+  recordAudit({
+    event: 'executed',
+    tool: 'undoRecovery',
+    side: 'browser',
+    threadId: null,
+    toolCallId: null,
+    detail: { orderId: order.id, by: 'user' },
+  });
+  return c.json({ order });
 }
 
 export async function sendEmailHandler(
@@ -66,5 +78,21 @@ export async function sendEmailHandler(
     subject: body.subject,
     body: body.body,
   });
-  return sent ? c.json({ email: sent }) : notFound(c, orderId);
+  if (!sent) {
+    return notFound(c, orderId);
+  }
+  recordAudit({
+    event: 'executed',
+    tool: 'sendEmail',
+    side: 'browser',
+    threadId: null,
+    toolCallId: null,
+    detail: {
+      orderId: sent.orderId,
+      to: sent.to,
+      subject: sent.subject,
+      by: 'user',
+    },
+  });
+  return c.json({ email: sent });
 }

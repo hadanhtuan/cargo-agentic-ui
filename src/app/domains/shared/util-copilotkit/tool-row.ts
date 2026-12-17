@@ -5,11 +5,7 @@ import {
   inject,
   input,
 } from '@angular/core';
-import {
-  type AngularToolCall,
-  CopilotKit,
-  type ToolRenderer,
-} from '@copilotkit/angular';
+import { type AngularToolCall, type ToolRenderer } from '@copilotkit/angular';
 import { z } from 'zod';
 
 import { createRenderToolCall } from './tool-definition';
@@ -23,59 +19,17 @@ export type ToolRowArgs = z.infer<typeof toolRowArgsSchema>;
   selector: 'app-tool-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="tool-row fade-in">
-      @if (done()) {
-        <svg
-          class="state ok"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true">
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
-      } @else {
-        <svg
-          class="state spin running"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          aria-hidden="true">
-          <path d="M21 12a9 9 0 1 1-6.2-8.6" />
-        </svg>
-      }
-      <span>{{ label() }}</span>
-      <span class="tool-name">{{ name() }} · {{ side() }}</span>
-    </div>
+    <span class="tool-chip" [class.complete]="done()" [title]="label()"
+      >{{ name() }} · {{ done() ? 'complete' : 'running' }}</span
+    >
   `,
   styles: `
     :host {
-      display: block;
-    }
-
-    .state {
-      flex: 0 0 auto;
-    }
-
-    .ok {
-      color: var(--ok);
-    }
-
-    .running {
-      color: var(--ai-text);
+      display: flex;
     }
   `,
 })
 export class ToolRow implements ToolRenderer<ToolRowArgs> {
-  private readonly copilotKit = inject(CopilotKit);
   private readonly toolLabels = inject(ToolLabels);
 
   readonly toolCall = input.required<AngularToolCall<ToolRowArgs>>();
@@ -84,14 +38,6 @@ export class ToolRow implements ToolRenderer<ToolRowArgs> {
 
   protected readonly done = computed(
     () => this.toolCall().status === 'complete',
-  );
-
-  protected readonly side = computed(() =>
-    this.copilotKit
-      .clientToolCallRenderConfigs()
-      .some((tool) => tool.name === this.name())
-      ? 'browser'
-      : 'server',
   );
 
   protected readonly label = computed(() =>

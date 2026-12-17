@@ -19,6 +19,7 @@ export const updateOrderRowTool = createFrontendTool({
     recovery tool succeeded.
   `,
   parameters: updateOrderRowSchema,
+  followUp: false,
   handler: async ({ orderId }) => {
     const store = inject(OrderStore);
     const client = inject(OrderClient);

@@ -1,184 +1,115 @@
-<div class="page">
-  <div class="page-head">
-    <div>
-      <h1>Exception desk</h1>
-      <p class="lead">
-        Sales orders that will or may miss their promised delivery date this
-        week
-      </p>
-    </div>
-    <div class="live">
-      <span class="live-dot pulse"></span>
-      <span>Carrier feeds synced at 08:40</span>
-    </div>
+<nav class="sidebar" aria-label="Sections">
+  <div class="brand">
+    <span class="brand-mark"
+      ><app-icon name="cube" [size]="15" [strokeWidth]="2"
+    /></span>
+    <span class="brand-name">Cargo</span>
   </div>
-
-  @if (store.error()) {
-    <p class="error" role="alert">{{ store.error() }}</p>
+  @for (item of navItems(); track item.label) {
+    <span
+      class="nav-item"
+      [class.active]="item.active"
+      [attr.aria-current]="item.active ? 'page' : null">
+      {{ item.label }}
+      @if (item.agent) {
+        <span class="nav-dot fade-in" title="The agent worked here"></span>
+      }
+    </span>
   }
+</nav>
 
-  <section class="bento" aria-label="Key figures">
-    <div class="tile">
-      <span class="tile-label">Orders at risk</span>
-      <div class="tile-value-row">
-        <span class="tile-value tabular">{{ kpis().atRisk }}</span>
-        @if (atRiskDelta() > 0) {
-          <span class="badge-ai fade-in">−{{ atRiskDelta() }} by Copilot</span>
-        }
-      </div>
-      <span class="tile-sub"
-        >{{ kpis().late }} late · {{ kpis().risk }} at risk</span
-      >
-    </div>
+<div class="content">
+  <div class="page">
+    <header class="head">
+      <h1>Cargo exception desk</h1>
+      <span class="today">Mon, Nov 16 · week 47</span>
+    </header>
 
-    <div class="tile">
-      <span class="tile-label">Revenue at risk</span>
-      <div class="tile-value-row">
-        <span class="tile-value tabular">{{ revenueText() }}</span>
-        @if (revenueDelta()) {
-          <span class="badge-ai fade-in">{{ revenueDelta() }}</span>
-        }
-      </div>
-      <span class="tile-sub">across {{ kpis().atRisk }} orders</span>
-    </div>
+    @if (store.error()) {
+      <p class="error" role="alert">{{ store.error() }}</p>
+    }
 
-    <div class="tile">
-      <span class="tile-label">Average delay</span>
-      <span class="tile-value tabular">{{
-        kpis().averageDelay.toFixed(1)
-      }}</span>
-      <span class="tile-sub">days past promised date</span>
-    </div>
-
-    <div class="tile">
-      <span class="tile-label">Delay days by carrier</span>
-      <div class="bars">
-        @for (bar of bars(); track bar.carrier) {
-          <div
-            class="bar-row"
-            [title]="bar.carrier + ': ' + bar.days + ' delay days'">
-            <span class="bar-name">{{ bar.carrier }}</span>
-            <span class="bar-track">
-              <span class="bar" [style.width.%]="bar.share * 100"></span>
+    <section class="progress" aria-label="What the agent is doing">
+      <p class="activity activity-{{ activity().status }}" aria-live="polite">
+        <span
+          class="activity-dot"
+          [class.pulse]="activity().status === 'working'"></span>
+        <span>{{
+          activity().line ?? 'Ask the assistant about late orders.'
+        }}</span>
+      </p>
+      <ol class="steps">
+        @for (step of steps(); track step.title) {
+          <li class="step step-{{ step.state }}">
+            <span class="node" aria-hidden="true">
+              @switch (step.state) {
+                @case ('done') {
+                  <app-icon name="check" [size]="14" [strokeWidth]="2.6" />
+                }
+                @case ('working') {
+                  <app-icon
+                    class="spin"
+                    name="spinner"
+                    [size]="14"
+                    [strokeWidth]="2.6" />
+                }
+                @case ('waiting') {
+                  <app-icon name="pauseBars" [size]="14" [strokeWidth]="2.6" />
+                }
+              }
             </span>
-            <span class="bar-value tabular">{{ bar.days }}</span>
-          </div>
-        } @empty {
-          <span class="tile-sub">No delays</span>
+            <span class="step-title">{{ step.title }}</span>
+            <span class="step-text">{{ step.text }}</span>
+          </li>
         }
-      </div>
-    </div>
-  </section>
+      </ol>
+    </section>
 
-  <section class="table-card" aria-label="Open exceptions">
-    <div class="table-head">
-      <h2>Open exceptions</h2>
-      <span class="count tabular">{{ rows().length }}</span>
-      <div class="table-tools">
+    <section class="table-card" aria-label="Orders">
+      <div class="table-head">
+        <h2>Orders</h2>
+        <span class="count tabular">{{ rows().length }}</span>
         @let filter = store.filter();
         @if (filter) {
-          <span class="ai-filter fade-in">
-            <app-icon name="sparkle" [size]="13" />
+          <span class="filter fade-in">
             {{ filter.label }}
             <button
               type="button"
-              class="ai-filter-clear"
-              aria-label="Clear filter set by Copilot"
+              class="filter-clear"
+              aria-label="Clear filter"
               (click)="store.clearFilter()">
-              <app-icon name="close" [size]="13" [strokeWidth]="2" />
-            </button>
-          </span>
-        }
-        @if (store.query()) {
-          <span class="query-chip">
-            “{{ store.query() }}”
-            <button
-              type="button"
-              class="ai-filter-clear"
-              aria-label="Clear search"
-              (click)="store.setQuery('')">
-              <app-icon name="close" [size]="13" [strokeWidth]="2" />
+              <app-icon name="close" [size]="12" [strokeWidth]="2.2" />
             </button>
           </span>
         }
       </div>
-    </div>
 
-    <div class="table-scroll">
-      <div class="table" role="table" aria-label="Open exceptions">
-        <div class="grid head-row" role="row">
+      <div class="table" role="table" aria-label="Orders">
+        <div class="row head-row" role="row">
           <span role="columnheader">Order</span>
-          <span role="columnheader">Lane</span>
-          <span role="columnheader">Promised</span>
-          <span role="columnheader">ETA</span>
+          <span role="columnheader">Customer</span>
+          <span role="columnheader">Account</span>
           <span role="columnheader" class="right">Value</span>
           <span role="columnheader">Status</span>
-          <span role="columnheader" class="sr-only">Actions</span>
         </div>
         @for (row of rows(); track row.order.id) {
           <div
-            class="grid row"
+            class="row row-{{ row.tone }}"
             role="row"
-            [class.focused]="row.focused"
             [attr.id]="'order-' + row.order.id">
-            <div class="cell-stack" role="cell">
-              <span class="mono order-id">{{ row.order.id }}</span>
-              <span class="customer">
-                <span class="ellipsis">{{ row.order.customer }}</span>
-                @if (row.order.keyAccount) {
-                  <span class="key">KEY</span>
-                }
-              </span>
-            </div>
-            <div class="cell-stack" role="cell">
-              <span class="ellipsis"
-                >{{ row.order.from }} → {{ row.order.to }}</span
-              >
-              <span class="sub ellipsis"
-                >{{ row.order.carrier }} · {{ row.order.mode }}</span
-              >
-            </div>
-            <span class="muted-2 tabular" role="cell">{{
-              row.order.promised | shortDate
+            <span class="mono order-id" role="cell">{{ row.order.id }}</span>
+            <span class="ellipsis" role="cell">{{ row.order.customer }}</span>
+            <span class="muted-2" role="cell">{{
+              row.order.keyAccount ? 'Key' : 'Standard'
             }}</span>
-            <div class="cell-stack" role="cell">
-              <span class="eta tabular">
-                <span>{{ row.order.eta | shortDate }}</span>
-                <span class="delay tone-text-{{ row.delayTone }}">{{
-                  row.delayText
-                }}</span>
-              </span>
-              @if (row.order.originalEta) {
-                <span class="sub"
-                  ><s>{{ row.order.originalEta | shortDate }}</s> ·
-                  {{ row.order.note }}</span
-                >
-              }
-            </div>
             <span class="right tabular" role="cell">{{
               row.order.value | euro
             }}</span>
-            <div class="cell-stack" role="cell">
-              <app-status-chip [tone]="row.tone" [label]="row.label" />
-              @if (row.touched) {
-                <span class="touched">
-                  <app-icon name="sparkle" [size]="12" />
-                  Updated by Copilot
-                </span>
-              } @else {
-                <span class="sub ellipsis">{{ row.order.note }}</span>
-              }
-            </div>
-            <div class="action" role="cell">
-              <button
-                type="button"
-                class="btn btn-sm btn-ai"
-                [disabled]="row.actionDisabled"
-                (click)="investigateOrder(row.order.id)">
-                <app-icon name="sparkle" [size]="13" />
-                {{ row.actionLabel }}
-              </button>
-            </div>
+            <span role="cell">
+              <span class="chip tone-{{ row.statusTone }}">{{
+                row.status
+              }}</span>
+            </span>
           </div>
         } @empty {
           <p class="empty">
@@ -190,6 +121,6 @@
           </p>
         }
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>

@@ -6,18 +6,10 @@ export interface ChatSuggestion {
   prompt: string;
 }
 
-export interface ContextChip {
-  label: string;
-  highlighted?: boolean;
-}
-
 export interface ChatInfo {
   store: Signal<AgentStore>;
   agentId: string;
-  greeting: Signal<string>;
   suggestions: Signal<readonly ChatSuggestion[]>;
-  contextChips: Signal<readonly ContextChip[]>;
-  composerTag: Signal<string | null>;
   hiddenToolNames: ReadonlySet<string>;
   onReset?: () => void;
 }
